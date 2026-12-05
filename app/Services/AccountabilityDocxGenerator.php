@@ -157,29 +157,129 @@ class AccountabilityDocxGenerator
         return (string) $value;
     }
 
+    /**
+     * The one line that describes a device on the form, in the order the
+     * signed copy reads:
+     *
+     *     DESKTOP - Intel i5-12400 - 8GB RAM - 500GB SSD - Windows 11 Pro
+     *     MONITOR - AOPEN 22CV1Q H3bi 21.5 inch
+     *
+     * Processor first, then memory, then storage, then the operating system —
+     * what the machine is before what it runs. Values keep the capitalisation
+     * they were entered with, so a model like "H3bi" survives.
+     */
     private function composeDescription($asset): string
     {
-        $type = strtoupper($asset->category?->name ?: $asset->description ?: 'DEVICE');
+        $type  = strtoupper($asset->category?->name ?: $asset->description ?: 'DEVICE');
+        $specs = $this->specifications($asset);
 
         $peripheralTypes = ['MONITOR', 'PRINTER', 'KEYBOARD', 'MOUSE', 'SCANNER', 'ROUTER', 'SWITCH', 'UPS'];
         if (in_array($type, $peripheralTypes, true)) {
-            $bits = array_filter([$asset->brand?->name, $asset->model], fn ($v) => (bool) $v);
-            $bits = array_map('strtoupper', $bits);
-            return $bits ? "{$type} - " . implode(' ', $bits) : $type;
+            return $this->describeByMake($type, $asset, $specs);
         }
 
-        // Computers → specs from the asset's Specifications JSON
-        $specs = collect($asset->specifications ?? [])->mapWithKeys(function ($s) {
-            if (is_array($s)) return [strtolower($s['key'] ?? '') => (string) ($s['value'] ?? '')];
-            return [];
-        })->filter();
+        $bits = array_filter(array_merge(
+            [
+                $this->tidyProcessor($specs->get('processor')),
+                $this->tidyMemory($specs->get('ram')),
+            ],
+            $this->storage($specs),
+            [$specs->get('os name')]
+        ), fn ($v) => (bool) $v);
 
-        $order = ['ram', 'processor', 'os name', 'storage'];
-        $bits = [];
-        foreach ($order as $k) {
-            if ($v = $specs->get($k)) $bits[] = strtoupper($v);
+        // A device with no computer specs at all — a UPS, a biometric
+        // terminal — is still worth naming by its make rather than being
+        // reduced to its category.
+        return $bits
+            ? "{$type} - " . implode(' - ', $bits)
+            : $this->describeByMake($type, $asset, $specs);
+    }
+
+    /**
+     * Brand and model name the device; the screen size is what tells two
+     * otherwise identical monitors apart.
+     */
+    private function describeByMake(string $type, $asset, \Illuminate\Support\Collection $specs): string
+    {
+        $bits = array_filter([
+            $asset->brand?->name,
+            $asset->model,
+            $specs->get('display size'),
+        ], fn ($v) => (bool) $v);
+
+        return $bits ? "{$type} - " . implode(' ', $bits) : $type;
+    }
+
+    /**
+     * The asset's Specifications JSON as key => value.
+     *
+     * Keys are matched loosely because they were typed by hand: some arrived
+     * with a trailing colon ("Processor:"), some with odd capitalisation.
+     */
+    private function specifications($asset): \Illuminate\Support\Collection
+    {
+        return collect($asset->specifications ?? [])
+            ->mapWithKeys(function ($s) {
+                if (!is_array($s)) {
+                    return [];
+                }
+                $key = rtrim(trim(strtolower((string) ($s['key'] ?? ''))), ':');
+
+                return [$key => trim((string) ($s['value'] ?? ''))];
+            })
+            ->filter();
+    }
+
+    /**
+     * "12th Gen Intel(R) Core(TM) i5-12400" reads as "Intel i5-12400".
+     *
+     * The generation prefix and the registered-trademark furniture come from
+     * Windows' own reporting and say nothing a reader of the form needs.
+     */
+    private function tidyProcessor(?string $value): string
+    {
+        if (!$value) {
+            return '';
         }
-        return $bits ? "{$type} - " . implode(' | ', $bits) : $type;
+
+        $value = preg_replace('/\(\s*[rR]\s*\)|\(\s*[tT][mM]\s*\)/', '', $value);
+        $value = preg_replace('/\b\d+(st|nd|rd|th)\s+Gen(eration)?\b/i', '', $value);
+        $value = preg_replace('/\bCore\b/i', '', $value);
+        // "Intel Core i3-1115G4 (11th Gen)" loses its generation and would
+        // otherwise keep the brackets it sat in.
+        $value = preg_replace('/\(\s*\)/', '', $value);
+
+        return trim(preg_replace('/\s{2,}/', ' ', $value));
+    }
+
+    /** "8 GB" reads as "8GB RAM" — a size on its own does not say what of. */
+    private function tidyMemory(?string $value): string
+    {
+        if (!$value) {
+            return '';
+        }
+
+        $value = $this->tidyCapacity($value);
+
+        return preg_match('/\bRAM\b/i', $value) ? $value : "{$value} RAM";
+    }
+
+    /** Every drive the machine has, largest label first as entered. */
+    private function storage(\Illuminate\Support\Collection $specs): array
+    {
+        return $specs
+            ->filter(fn ($v, $k) => str_starts_with($k, 'storage'))
+            ->sortKeys()
+            ->map(fn ($v) => $this->tidyCapacity($v))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /** "500 GB SSD" reads as "500GB SSD": a size is one word, not two. */
+    private function tidyCapacity(string $value): string
+    {
+        return trim(preg_replace('/(\d+)\s+(GB|TB|MB)\b/i', '$1$2', $value));
     }
 
     private function numberWord(int $n): string
