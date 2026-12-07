@@ -141,6 +141,40 @@ class AccountabilityDescriptionTest extends TestCase
         $this->assertSame('DESKTOP - Intel i5-12400 - 8GB RAM', $line);
     }
 
+    /**
+     * Windows reports memory as "Installed Physical Memory (RAM)", and that
+     * label gets pasted into the sheet verbatim. Asking only for the key
+     * "Ram" dropped the memory from the signed form without a trace.
+     */
+    public function test_memory_is_found_whatever_the_field_was_called(): void
+    {
+        foreach (['Ram', 'Memory', 'Installed Physical Memory (RAM)'] as $key) {
+            $line = $this->describe([], 'DESKTOP', [
+                $this->spec('Processor', 'i5-12400'),
+                $this->spec($key, '16 GB DDR4'),
+                $this->spec('Storage', '512 GB NVME'),
+                $this->spec('OS Name', 'Windows 11 Pro'),
+            ]);
+
+            $this->assertSame(
+                'DESKTOP - i5-12400 - 16GB DDR4 RAM - 512GB NVME - Windows 11 Pro',
+                $line,
+                "Memory filed under \"{$key}\" went missing."
+            );
+        }
+    }
+
+    public function test_a_plain_ram_field_wins_over_a_loosely_matching_one(): void
+    {
+        $line = $this->describe([], 'DESKTOP', [
+            $this->spec('Memory Type', 'DDR4'),
+            $this->spec('Ram', '16 GB'),
+        ]);
+
+        $this->assertSame('DESKTOP - 16GB RAM', $line,
+            'The size is the useful part, not the module type.');
+    }
+
     public function test_memory_that_already_says_ram_is_not_repeated(): void
     {
         $line = $this->describe([], 'DESKTOP', [

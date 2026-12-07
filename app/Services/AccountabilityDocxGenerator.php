@@ -181,7 +181,7 @@ class AccountabilityDocxGenerator
         $bits = array_filter(array_merge(
             [
                 $this->tidyProcessor($specs->get('processor')),
-                $this->tidyMemory($specs->get('ram')),
+                $this->tidyMemory($this->memory($specs)),
             ],
             $this->storage($specs),
             [$specs->get('os name')]
@@ -250,6 +250,30 @@ class AccountabilityDocxGenerator
         $value = preg_replace('/\(\s*\)/', '', $value);
 
         return trim(preg_replace('/\s{2,}/', ' ', $value));
+    }
+
+    /**
+     * The memory spec, whatever it was filed under.
+     *
+     * Whoever fills these in copies the label off whatever they are looking
+     * at, so the same field arrives as "Ram", as "Memory", or as Windows'
+     * own "Installed Physical Memory (RAM)". Asking for one exact key means
+     * the machine's memory silently vanishes from the signed form.
+     *
+     * The plain keys are preferred over the loose match, so a stray
+     * "Memory Type" or "RAM Slots" cannot win over a real "Ram".
+     */
+    private function memory(\Illuminate\Support\Collection $specs): string
+    {
+        foreach (['ram', 'memory'] as $key) {
+            if ($value = $specs->get($key)) {
+                return $value;
+            }
+        }
+
+        return (string) $specs->first(
+            fn ($value, $key) => (bool) preg_match('/\b(ram|memory)\b/i', $key)
+        );
     }
 
     /** "8 GB" reads as "8GB RAM" — a size on its own does not say what of. */
