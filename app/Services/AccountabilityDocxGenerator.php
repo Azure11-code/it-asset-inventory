@@ -60,7 +60,7 @@ class AccountabilityDocxGenerator
     private function fillHeaderMeta(TemplateProcessor $tpl, Employee $employee, $assets): void
     {
         $controlNo = $assets->last()?->asset_tag ?: $employee->employee_no;
-        $tpl->setValue('control_no',    $this->s($controlNo));
+        $tpl->setValue('control_no',    $this->s($this->controlNumber($controlNo)));
         $tpl->setValue('employee_name', $this->s(strtoupper($employee->full_name)));
         $tpl->setValue('employee_id',   $this->s($employee->employee_no));
         $tpl->setValue('position',      $this->s(strtoupper((string) $employee->position)));
@@ -106,6 +106,7 @@ class AccountabilityDocxGenerator
             $tpl->setValue("vendor#{$n}",         $this->s(strtoupper((string) ($a->vendor ?: ''))));
             $tpl->setValue("purchased_date#{$n}", $this->s($a->purchase_date?->format('n/d/Y') ?: ''));
             $tpl->setValue("deployed_date#{$n}",  $this->s($a->deployment_date?->format('n/d/Y') ?: ''));
+            $tpl->setValue("transferred_date#{$n}", $this->s($this->transferredOn($a)));
             $tpl->setValue("life_span#{$n}",      $this->s($this->numberWord($lifespan) . " ({$lifespan}) YEARS"));
         }
 
@@ -155,6 +156,38 @@ class AccountabilityDocxGenerator
     private function s(?string $value): string
     {
         return (string) $value;
+    }
+
+    /**
+     * The control number names the set, not one piece of it.
+     *
+     * A desktop and the monitor that came with it are tagged "-01" and "-02"
+     * so the pair stays recognisable in the inventory. The form covers the
+     * whole set, so it is headed with the tag they share.
+     */
+    private function controlNumber(string $assetTag): string
+    {
+        return preg_replace('/-\d+$/', '', $assetTag);
+    }
+
+    /**
+     * When this device was handed on from its previous holder, if it was.
+     *
+     * A machine that came second-hand carries a date the deployment date does
+     * not: whoever signs for it is accountable from the handover, not from
+     * the day the device first went out years ago. Blank for a device issued
+     * new, which is the usual case.
+     */
+    private function transferredOn($asset): string
+    {
+        $transfer = $asset->movements()
+            ->where('type', 'transfer')
+            ->whereNotNull('from_employee_id')
+            ->latest('movement_date')
+            ->latest('id')
+            ->first();
+
+        return $transfer?->movement_date?->format('n/d/Y') ?: '';
     }
 
     /**
