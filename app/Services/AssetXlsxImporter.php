@@ -234,27 +234,38 @@ class AssetXlsxImporter
                 $specs = $this->composeSpecsFromColumns($r, $sheet, $specCols, $unitHints);
             }
 
-            Asset::create([
-                'asset_tag'               => $tag,
-                'serial_number'           => $this->str($getField('serial_number', $r)),
-                'model'                   => $this->str($getField('model',         $r)),
-                'description'             => $this->str($getField('description',   $r)),
-                'specifications'          => $specs,
-                'brand_id'                => $brandId,
-                'category_id'             => $categoryId,
-                'condition_id'            => $conditionId,
-                'purchase_date'           => $purchaseDate,
-                'deployment_date'         => $deploymentDate,
-                'purchase_cost'           => $purchaseCost,
-                'vendor'                  => $this->str($getField('vendor', $r)),
-                'expected_lifespan_years' => $lifespan,
-                'warranty_until'          => $warrantyUntil,
-                'current_status'          => $status,
-                'current_holder_id'       => $holderId,
-                'current_location_id'     => $locationId,
-                'department_id'           => $departmentId,
-                'notes'                   => $this->str($getField('notes', $r)),
-            ]);
+            // A row the database itself refuses — a cell longer than its
+            // column holds is the usual one — is reported like any other bad
+            // row. Letting it throw would lose the whole report and leave the
+            // rows already written with nothing to explain them.
+            try {
+                Asset::create([
+                    'asset_tag'               => $tag,
+                    'serial_number'           => $this->str($getField('serial_number', $r)),
+                    'model'                   => $this->str($getField('model',         $r)),
+                    'description'             => $this->str($getField('description',   $r)),
+                    'specifications'          => $specs,
+                    'brand_id'                => $brandId,
+                    'category_id'             => $categoryId,
+                    'condition_id'            => $conditionId,
+                    'purchase_date'           => $purchaseDate,
+                    'deployment_date'         => $deploymentDate,
+                    'purchase_cost'           => $purchaseCost,
+                    'vendor'                  => $this->str($getField('vendor', $r)),
+                    'expected_lifespan_years' => $lifespan,
+                    'warranty_until'          => $warrantyUntil,
+                    'current_status'          => $status,
+                    'current_holder_id'       => $holderId,
+                    'current_location_id'     => $locationId,
+                    'department_id'           => $departmentId,
+                    'notes'                   => $this->str($getField('notes', $r)),
+                ]);
+            } catch (\Throwable $e) {
+                $rows[] = ['row' => $r, 'tag' => $tag, 'status' => 'skipped',
+                    'reason' => $this->saveFailureReason($e)];
+                $skipped++;
+                continue;
+            }
 
             $existingTags[strtolower($tag)] = true;
             $rows[] = ['row' => $r, 'tag' => $tag, 'status' => 'created'];
@@ -360,6 +371,36 @@ class AssetXlsxImporter
             return false;
         }
         return $id;
+    }
+
+    /**
+     * Why the database would not take a row, in words the person holding the
+     * spreadsheet can act on.
+     *
+     * The driver's own message carries the whole INSERT with it; that belongs
+     * in the log, not in a flash message, so only the part naming the cell to
+     * fix is kept.
+     */
+    private function saveFailureReason(\Throwable $e): string
+    {
+        $message = $e->getMessage();
+
+        if (preg_match("/Data too long for column '([^']+)'/", $message, $m)) {
+            return "The \"{$m[1]}\" value is too long for that field — shorten it and import again.";
+        }
+        if (preg_match("/Duplicate entry '([^']*)' for key '([^']+)'/", $message, $m)) {
+            return "\"{$m[1]}\" is already taken ({$m[2]}).";
+        }
+        if (preg_match("/Incorrect (\w+) value: '([^']*)' for column '([^']+)'/", $message, $m)) {
+            return "\"{$m[2]}\" is not a valid {$m[1]} for the \"{$m[3]}\" field.";
+        }
+        if (preg_match("/Column '([^']+)' cannot be null/", $message, $m)) {
+            return "The \"{$m[1]}\" field cannot be left blank.";
+        }
+
+        report($e);
+
+        return 'The database rejected this row; it has been logged for IT to look at.';
     }
 
     private function str($v): ?string

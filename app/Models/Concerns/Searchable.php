@@ -25,9 +25,20 @@ trait Searchable
     /** Keywords beyond this are ignored, to keep the generated SQL sane. */
     protected static int $searchTokenLimit = 8;
 
-    public function scopeSearch(Builder $query, ?string $term): Builder
+    /**
+     * @param  mixed  $term  whatever arrived in the query string. A search box
+     *                       sends a word, but every list reads this straight
+     *                       off the URL, where `?search[]=x` sends an array.
+     *                       A list asked for nonsense shows everything rather
+     *                       than failing with a server error.
+     */
+    public function scopeSearch(Builder $query, mixed $term): Builder
     {
-        $tokens = static::searchTokens($term);
+        if (! is_string($term) && ! is_numeric($term) && $term !== null) {
+            return $query;
+        }
+
+        $tokens = static::searchTokens($term === null ? null : (string) $term);
 
         foreach ($tokens as $token) {
             // AND between keywords, OR between the fields each keyword may hit.

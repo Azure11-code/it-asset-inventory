@@ -187,6 +187,19 @@ class AssetMovementController extends Controller implements HasMiddleware
             if (!empty($data['to_employee_id'])) {
                 $update['current_holder_id'] = $data['to_employee_id'];
                 $update['current_status'] = 'assigned';
+
+                // A device going out for the first time enters service today,
+                // whichever button sent it — the same stamp issue() makes. It
+                // is what the accountability form prints as DEPLOYED DATE and
+                // what "in service for" counts from, so leaving it unset here
+                // would put a device into service with no date against it.
+                //
+                // Only on a first issuance: a device being handed over was
+                // already in service, and if its deployment date is missing
+                // the handover date is a wrong answer, not a missing one.
+                if ($isFirstIssuance && $asset->deployment_date === null) {
+                    $update['deployment_date'] = $data['movement_date'];
+                }
             }
             if (!empty($data['to_location_id'])) {
                 $update['current_location_id'] = $data['to_location_id'];

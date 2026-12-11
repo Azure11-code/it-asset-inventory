@@ -55,7 +55,7 @@ class AccountabilityController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
-        $sortKey   = array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : 'employee';
+        $sortKey   = is_string($request->sort) && array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : 'employee';
         $sortCol   = self::SORT_MAP[$sortKey];
         $direction = $request->direction === 'desc' ? 'desc' : 'asc';
 

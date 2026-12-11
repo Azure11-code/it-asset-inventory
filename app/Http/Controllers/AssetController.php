@@ -82,16 +82,12 @@ class AssetController extends Controller implements HasMiddleware
                     ->whereNull('assets.current_location_id')
                     ->orWhere(fn ($i) => $i->where('placement_loc.has_departments', true)
                                            ->whereNull('assets.department_id'))))
-            ->when($request->warranty, function ($q, $w) {
-                if ($w === 'active')        $q->whereDate('assets.warranty_until', '>', now()->addDays(90));
-                if ($w === 'expiring_soon') $q->whereBetween('assets.warranty_until', [now(), now()->addDays(90)]);
-                if ($w === 'expired')       $q->whereDate('assets.warranty_until', '<', now());
-            });
+            ->when($request->warranty, fn ($q, $bucket) => $q->warranty($bucket));
     }
 
     public function index(Request $request)
     {
-        $sortKey   = array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : null;
+        $sortKey   = is_string($request->sort) && array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : null;
         $direction = $request->direction === 'desc' ? 'desc' : 'asc';
 
         $query = Asset::query()
@@ -191,7 +187,7 @@ class AssetController extends Controller implements HasMiddleware
 
     public function export(Request $request, \App\Services\AssetXlsxExporter $exporter)
     {
-        $sortKey   = array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : null;
+        $sortKey   = is_string($request->sort) && array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : null;
         $direction = $request->direction === 'desc' ? 'desc' : 'asc';
 
         $query = Asset::query()->select('assets.*');

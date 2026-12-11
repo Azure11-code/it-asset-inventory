@@ -36,7 +36,7 @@ class PermitController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
-        $sortKey   = array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : null;
+        $sortKey   = is_string($request->sort) && array_key_exists($request->sort, self::SORT_MAP) ? $request->sort : null;
         $direction = $request->direction === 'desc' ? 'desc' : 'asc';
 
         $query = AssetPermit::query()

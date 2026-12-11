@@ -1110,9 +1110,8 @@ PROMPT;
         }
         if (!empty($args['warranty_status'])) {
             $ws = $args['warranty_status'];
-            if ($ws === 'active')        $q->whereDate('warranty_until', '>', now()->addDays(90));
-            if ($ws === 'expiring_soon') $q->whereBetween('warranty_until', [now(), now()->addDays(90)]);
-            if ($ws === 'expired')       $q->whereDate('warranty_until', '<', now());
+            // The one definition of the buckets — @see Asset::scopeWarranty
+            $q->warranty($ws);
             $applied['warranty'] = $ws;
         }
         if (!empty($args['past_lifespan'])) {

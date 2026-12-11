@@ -85,10 +85,12 @@ Route::middleware('auth')->group(function () {
             ->get()
             ->mapWithKeys(fn ($r) => [$r->current_status => (int) $r->count]);
 
-        $now = Carbon::now();
-        $warrantyActive       = Asset::whereDate('warranty_until', '>', $now->copy()->addDays(90))->count();
-        $warrantyExpiringSoon = Asset::whereBetween('warranty_until', [$now, $now->copy()->addDays(90)])->count();
-        $warrantyExpired      = Asset::whereDate('warranty_until', '<', $now)->count();
+        // Counted through the same scope the assets filter and the row badge
+        // use, so a tile, the list it links to and the badges on those rows
+        // all tell one story.
+        $warrantyActive       = Asset::warranty('active')->count();
+        $warrantyExpiringSoon = Asset::warranty('expiring_soon')->count();
+        $warrantyExpired      = Asset::warranty('expired')->count();
 
         // ── Maintained Asset: everything except retired/replaced ──
         // Same list the assets filter uses, so the tile and its link agree.

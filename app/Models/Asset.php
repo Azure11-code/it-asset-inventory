@@ -177,6 +177,32 @@ class Asset extends Model
         return $query->whereIn('assets.id', $ids);
     }
 
+    /** How near an expiry has to be to count as "expiring soon". */
+    public const WARRANTY_SOON_DAYS = 90;
+
+    /**
+     * Narrows to the assets in one warranty bucket.
+     *
+     * The dashboard tile, the assets-list filter and the assistant all call
+     * this, so a figure and the rows you land on agree — and so the three
+     * buckets stay a clean partition. Whole days throughout: comparing a date
+     * column against a timestamp put an asset expiring *today* in no bucket
+     * at all, because midnight today is already behind the current time.
+     */
+    public function scopeWarranty(Builder $query, ?string $bucket): Builder
+    {
+        $today = Carbon::today();
+        $soon  = $today->copy()->addDays(self::WARRANTY_SOON_DAYS);
+
+        return match ($bucket) {
+            'expired'       => $query->whereDate('assets.warranty_until', '<', $today),
+            'expiring_soon' => $query->whereDate('assets.warranty_until', '>=', $today)
+                                     ->whereDate('assets.warranty_until', '<=', $soon),
+            'active'        => $query->whereDate('assets.warranty_until', '>', $soon),
+            default         => $query,
+        };
+    }
+
     public static function formatYearsMonths(?Carbon $start, ?Carbon $end = null): ?string
     {
         if (!$start) return null;
@@ -229,13 +255,27 @@ class Asset extends Model
         });
     }
 
+    /**
+     * Which warranty bucket an asset falls in.
+     *
+     * Compared as calendar dates, the same way scopeWarranty() does it in
+     * SQL, so the badge on a row and the filter that returned the row cannot
+     * disagree. Written as comparisons rather than a day count because
+     * Carbon's diffInDays() is signed: a warranty in the future gives a
+     * negative number, which quietly reads as "within 90 days" and paints
+     * every live warranty amber.
+     */
     protected function warrantyStatus(): Attribute
     {
         return Attribute::get(function () {
             if (!$this->warranty_until) return 'unknown';
-            $until = Carbon::parse($this->warranty_until);
-            if ($until->isPast()) return 'expired';
-            if ($until->diffInDays(now()) <= 90) return 'expiring_soon';
+
+            $until = Carbon::parse($this->warranty_until)->startOfDay();
+            $today = Carbon::today();
+
+            if ($until->lessThan($today)) return 'expired';
+            if ($until->lessThanOrEqualTo($today->copy()->addDays(self::WARRANTY_SOON_DAYS))) return 'expiring_soon';
+
             return 'active';
         });
     }
