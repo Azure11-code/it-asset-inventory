@@ -167,6 +167,77 @@ class AccountabilityFormTest extends TestCase
             'Nobody handed it over, so there is no handover date.');
     }
 
+    /**
+     * A bare "TRANSFERRED DATE:" with nothing after it reads as missing
+     * information rather than as "this one is new", so the line goes.
+     */
+    public function test_a_new_device_has_no_transferred_date_line_at_all(): void
+    {
+        $holder = $this->employee('Fresh');
+        $this->asset('ZZF-0016-01', $holder);
+
+        $text = $this->documentTextFor($holder);
+
+        $this->assertStringNotContainsString('TRANSFERRED DATE', $text,
+            'The empty transfer line should have been removed.');
+        $this->assertStringContainsString('DEPLOYED DATE', $text,
+            'Removing the transfer line must not take the deployed line with it.');
+        $this->assertStringContainsString('PURCHASED DATE', $text);
+    }
+
+    public function test_only_the_empty_transfer_lines_are_removed(): void
+    {
+        $from   = $this->employee('Handing');
+        $holder = $this->employee('Mixed');
+
+        $transferred = $this->asset('ZZF-0017-01', $holder);
+        $this->asset('ZZF-0017-02', $holder); // issued new, no movements
+
+        AssetMovement::create([
+            'asset_id'         => $transferred->id,
+            'type'             => 'transfer',
+            'from_employee_id' => $from->id,
+            'to_employee_id'   => $holder->id,
+            'movement_date'    => '2026-10-26',
+        ]);
+
+        $text = $this->documentTextFor($holder);
+
+        $this->assertSame(1, substr_count($text, 'TRANSFERRED DATE'),
+            'One device was handed over, so exactly one line belongs.');
+        $this->assertSame(2, substr_count($text, 'DEPLOYED DATE'),
+            'Both devices keep their deployed line.');
+        $this->assertStringContainsString('10/26/2026', $text);
+    }
+
+    /** The finished document's body text, as Word would read it. */
+    private function documentTextFor(Employee $employee): string
+    {
+        ob_start();
+        app(AccountabilityDocxGenerator::class)->generate($employee->fresh())->sendContent();
+        $bytes = ob_get_clean();
+
+        $path = tempnam(sys_get_temp_dir(), 'acc');
+        file_put_contents($path, $bytes);
+
+        try {
+            $zip = new ZipArchive();
+            $this->assertTrue($zip->open($path) === true);
+            $xml = $zip->getFromName('word/document.xml');
+            $zip->close();
+
+            libxml_use_internal_errors(true);
+            libxml_clear_errors();
+            $this->assertTrue((new DOMDocument())->loadXML($xml),
+                'Pruning the transfer line left XML that Word would reject.');
+            libxml_clear_errors();
+
+            return strip_tags($xml);
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function test_the_generated_form_carries_both_values_and_still_opens(): void
     {
         $from   = $this->employee('Previous');

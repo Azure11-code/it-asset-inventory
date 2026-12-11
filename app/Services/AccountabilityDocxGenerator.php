@@ -49,11 +49,70 @@ class AccountabilityDocxGenerator
         $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', $employee->full_name);
         $filename = date('Y-m-d') . "_ACCOUNTABILITY_{$safeName}.docx";
 
-        return response()->streamDownload(function () use ($tpl) {
-            $tpl->saveAs('php://output');
+        // A device issued new has no transfer date, and a bare "TRANSFERRED
+        // DATE:" with nothing after it only invites someone to wonder what is
+        // missing. The line is written by the template, so it is taken out
+        // after the fact, once the values are in.
+        $path = $tpl->save();
+        $this->dropEmptyTransferLines($path);
+
+        return response()->streamDownload(function () use ($path) {
+            readfile($path);
+            @unlink($path);
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         ]);
+    }
+
+    /**
+     * Removes any "TRANSFERRED DATE:" paragraph that ended up with no date.
+     *
+     * Works on the finished document rather than the template, because
+     * whether the line belongs is known only per asset, after the unit-cost
+     * block has been cloned once for each one.
+     */
+    private function dropEmptyTransferLines(string $path): void
+    {
+        $zip = new \ZipArchive();
+        if ($zip->open($path) !== true) {
+            return;
+        }
+
+        $xml = $zip->getFromName('word/document.xml');
+        if ($xml === false) {
+            $zip->close();
+
+            return;
+        }
+
+        // `(?<!\/)>` keeps an empty self-closing <w:p/> from starting a match
+        // and swallowing the paragraph after it.
+        $pruned = preg_replace_callback(
+            '/<w:p\b[^>]*(?<!\/)>.*?<\/w:p>/s',
+            function (array $match): string {
+                if (!str_contains($match[0], 'TRANSFERRED DATE')) {
+                    return $match[0];
+                }
+
+                $text = strip_tags($match[0]);
+
+                return preg_match('/TRANSFERRED DATE:\s*\S/', $text) ? $match[0] : '';
+            },
+            $xml
+        );
+
+        // Never hand Word XML that will not parse: leave the document alone
+        // rather than break it.
+        libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $valid = $pruned !== null && (new \DOMDocument())->loadXML($pruned);
+        libxml_clear_errors();
+
+        if ($valid) {
+            $zip->addFromString('word/document.xml', $pruned);
+        }
+
+        $zip->close();
     }
 
     // ─── Section I: header meta ───
