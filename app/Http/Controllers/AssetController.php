@@ -541,6 +541,11 @@ class AssetController extends Controller implements HasMiddleware
     private function lookups(): array
     {
         return [
+            // The age bands the form fills the condition in from. Sent out
+            // from here so the rule is written down once, in PHP, rather
+            // than once here and once again in the browser where the two
+            // would drift apart without anyone noticing.
+            'condition_bands' => app(\App\Services\AssetConditionByAge::class)->bands(),
             'brands'     => Brand::select('id', 'name')->orderBy('name')->get(),
             'categories' => Category::select('id', 'name', 'prefix')->orderBy('name')->get(),
             'conditions' => Condition::where('is_active', true)

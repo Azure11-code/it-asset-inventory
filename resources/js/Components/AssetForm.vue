@@ -82,6 +82,58 @@ watch(
     }
 );
 
+// ── Condition: offered from the asset's age, kept if you change it ──
+// The bands come from the server (AssetConditionByAge) so the rule is
+// written down once. Age cannot see a cracked screen or a dead battery, so
+// what this picks is an opening guess: set the condition yourself and
+// nothing here will argue with you again.
+const ageInMonths = computed(() => {
+    if (! props.form.purchase_date) return null;
+
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(props.form.purchase_date));
+    if (! m) return null;
+
+    const now = new Date();
+    const months = (now.getFullYear() - Number(m[1])) * 12 + (now.getMonth() + 1 - Number(m[2]));
+
+    // Not a whole month until the day of the month comes round again.
+    return Math.abs(now.getDate() < Number(m[3]) ? months - 1 : months);
+});
+
+const suggestedCondition = computed(() => {
+    const months = ageInMonths.value;
+    if (months === null) return null;
+
+    const band = (props.lookups.condition_bands || [])
+        .find((b) => b.under_months === null || months < b.under_months);
+    if (! band) return null;
+
+    return (props.lookups.conditions || []).find((c) => c.name === band.condition) || null;
+});
+
+// Says why the field filled itself, and that the guess is yours to overrule.
+const conditionReason = computed(() => {
+    if (! suggestedCondition.value || ! props.form.purchase_date) return '';
+
+    return 'From its age (' + purchaseAge.value + '), this reads as '
+        + suggestedCondition.value.name + '. Change it if the device says otherwise.';
+});
+
+watch(
+    () => props.form.purchase_date,
+    () => {
+        // Only fill a blank field, or one still holding the last thing this
+        // filled in. A condition chosen by hand is never overwritten.
+        const untouched = ! props.form.condition_id
+            || String(props.form.condition_id) === String(props._lastAutoCondition);
+
+        if (untouched && suggestedCondition.value) {
+            props.form.condition_id  = suggestedCondition.value.id;
+            props._lastAutoCondition = suggestedCondition.value.id;
+        }
+    }
+);
+
 // ── Department: only for locations that are split into departments ──
 // Head Office has departments; warehouses and sites do not, and their assets
 // are reported under the location name instead.
@@ -189,6 +241,7 @@ watch(selectedRuleId, (id) => applyRule(id));
                 </FormField>
                 <FormField label="Condition" :error="form.errors.condition_id">
                     <Combobox v-model="form.condition_id" :options="lookups.conditions" placeholder="Search condition…" />
+                    <p v-if="conditionReason" class="mt-1 text-[11px] leading-tight text-slate-500">{{ conditionReason }}</p>
                 </FormField>
                 <FormField label="Description" :error="form.errors.description" class="sm:col-span-2 lg:col-span-3">
                     <input v-model="form.description" type="text" class="input" />
