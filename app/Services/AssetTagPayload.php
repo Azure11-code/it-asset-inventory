@@ -38,7 +38,7 @@ class AssetTagPayload
 
     public function for(Asset $asset): string
     {
-        $link = url('/scan/lookup?tag=' . urlencode((string) $asset->asset_tag));
+        $link = $this->link($asset);
 
         // Richest first. The holder goes first when it will not fit — it is
         // the one line that stops being true without the sticker changing.
@@ -59,6 +59,24 @@ class AssetTagPayload
         }
 
         return $link;
+    }
+
+    /**
+     * The link, ending in a '#'.
+     *
+     * A phone's camera reads the whole sticker — link and text together —
+     * and builds one URL out of it, because a URL parser quietly drops the
+     * newlines between the lines. Without the '#' the rest of the sticker
+     * is swallowed by the query string and the lookup arrives asking for
+     * "2026AIM0407PRINTER 2026AIM0407S/N E81467H6X112258".
+     *
+     * With it, everything the camera folds in lands in the fragment, and a
+     * fragment is never sent to a server. The query string stays clean
+     * whatever follows it on the label.
+     */
+    private function link(Asset $asset): string
+    {
+        return url('/scan/lookup?tag=' . urlencode((string) $asset->asset_tag)) . '#';
     }
 
     /** "PRINTER 2026AIM0407" — what it is and which one it is. */

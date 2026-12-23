@@ -11,10 +11,50 @@ use Inertia\Inertia;
 
 class ScanController extends Controller
 {
+    /**
+     * Shortest string that may be treated as a tag when recovering one
+     * from a polluted lookup. Without a floor, an asset tagged "A" would
+     * answer for every scan that happened to start with an A.
+     */
+    private const SHORTEST_TAG = 4;
+
     /** Camera + manual-entry scan page. */
     public function index()
     {
         return Inertia::render('Scan/Index');
+    }
+
+
+    /**
+     * The asset a scanned tag refers to, forgiving of a tag with the rest
+     * of the sticker stuck to the end of it.
+     *
+     * A phone's camera reads the whole QR code — the link and the lines of
+     * text under it — and builds one URL from it, because a URL parser
+     * drops the newlines between them. The lookup then arrives asking for
+     * "2026AIM0407PRINTER 2026AIM0407S/N E81467H6X112258".
+     *
+     * New stickers end their link with a '#' so the folded-in text lands in
+     * the fragment, which never reaches a server. This is here for the ones
+     * already printed and stuck to devices, which cannot be fixed that way.
+     */
+    private function findByTag(string $tag): ?Asset
+    {
+        $asset = Asset::where('asset_tag', $tag)
+            ->orWhere('asset_tag', strtoupper($tag))
+            ->first();
+
+        if ($asset || mb_strlen($tag) < self::SHORTEST_TAG) {
+            return $asset;
+        }
+
+        // The longest recorded tag this string begins with. Longest, so
+        // that a set piece ("…-01") is preferred over the bare number it
+        // is built on rather than the other way round.
+        return Asset::whereRaw('? LIKE CONCAT(asset_tag, ?)', [strtoupper($tag), '%'])
+            ->whereRaw('CHAR_LENGTH(asset_tag) >= ?', [self::SHORTEST_TAG])
+            ->orderByRaw('CHAR_LENGTH(asset_tag) DESC')
+            ->first();
     }
 
     /** Lookup by tag, render the result page (details + inline action forms). */
@@ -26,18 +66,15 @@ class ScanController extends Controller
             return Inertia::render('Scan/Result', ['asset' => null, 'searched' => '']);
         }
 
-        $asset = Asset::query()
-            ->where('asset_tag', $tag)
-            ->orWhere('asset_tag', strtoupper($tag))
-            ->with([
+        $asset = $this->findByTag($tag)
+            ?->loadMissing([
                 'brand:id,name', 'category:id,name',
                 'condition:id,name,tone',
                 'currentHolder:id,first_name,middle_name,last_name,department_id',
                 'currentHolder.department:id,name',
                 'currentLocation:id,name',
                 'department:id,name',
-            ])
-            ->first();
+            ]);
 
         return Inertia::render('Scan/Result', [
             'searched' => $tag,
