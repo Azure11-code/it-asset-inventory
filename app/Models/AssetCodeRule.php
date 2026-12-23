@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 
 class AssetCodeRule extends Model
 {
@@ -24,40 +25,79 @@ class AssetCodeRule extends Model
     }
 
     /**
-     * Return the next available asset tag for this rule, or null if the range is full.
-     * Format: {YEAR}AIM{4-digit-number}
+     * The next asset tag this rule should hand out, or null when its range
+     * has nothing left. Format: {YEAR}AIM{4-digit-number}
+     *
+     * Numbers restart every year, which is how the fleet is actually
+     * numbered, so only this year's tags are consulted.
      */
     public function nextTag(?int $year = null): ?array
     {
-        $year = $year ?: (int) date('Y');
+        $year   = $year ?: (int) date('Y');
         $prefix = "{$year}AIM";
 
-        // Extract the numeric portion of every existing tag that fits the pattern.
-        // Uses a pattern match — pulls "1099" out of "2026AIM1099".
-        $used = Asset::query()
-            ->where('asset_tag', 'like', "{$prefix}%")
-            ->pluck('asset_tag')
-            ->map(function (string $tag) use ($prefix) {
-                $num = substr($tag, strlen($prefix));
-                return is_numeric($num) ? (int) $num : null;
-            })
-            ->filter(fn ($n) => $n !== null && $n >= $this->prefix_start && $n <= $this->prefix_end)
-            ->values();
+        $used = $this->numbersInUse($prefix);
 
-        // Find the smallest unused number in [start, end].
-        $sorted = $used->sort()->values();
-        $next   = $this->prefix_start;
-        foreach ($sorted as $n) {
-            if ($n > $next) break; // gap found
-            if ($n === $next) $next++;
+        // Carry on after the last number in use — the way the numbers are
+        // read off a shelf, and what someone picking the rule expects to see.
+        $next = $used->isEmpty() ? $this->prefix_start : $used->max() + 1;
+
+        // Past the end of the range, drop back to the lowest number nobody
+        // has. Without this a single asset numbered near the top would report
+        // the whole range as full while most of it stood empty.
+        if ($next > $this->prefix_end) {
+            $next = $this->firstFreeNumber($used);
         }
 
-        if ($next > $this->prefix_end) return null;
+        if ($next === null || $next > $this->prefix_end) {
+            return null;
+        }
 
         return [
             'number'    => $next,
             'formatted' => $prefix . str_pad($next, 4, '0', STR_PAD_LEFT),
             'year'      => $year,
         ];
+    }
+
+    /**
+     * Every number inside this rule's range that already has an asset on it,
+     * for one year.
+     *
+     * Removed assets count too: the row stays in the table, so the form's own
+     * uniqueness check still refuses the tag. Offering it would fill the
+     * field in and then reject what it filled in.
+     */
+    private function numbersInUse(string $prefix): Collection
+    {
+        return Asset::withTrashed()
+            ->where('asset_tag', 'like', "{$prefix}%")
+            ->pluck('asset_tag')
+            ->map(function (string $tag) use ($prefix) {
+                // "2026AIM0500-01" is the desktop of the set numbered 500:
+                // the suffix names the piece, not the number. Reading the
+                // whole tag as one number made every set piece invisible, and
+                // the rule then offered a number already on two labels.
+                return preg_match('/^' . preg_quote($prefix, '/') . '(\d+)/', $tag, $match)
+                    ? (int) $match[1]
+                    : null;
+            })
+            ->filter(fn ($n) => $n !== null && $n >= $this->prefix_start && $n <= $this->prefix_end)
+            ->unique()
+            ->values();
+    }
+
+    /** The lowest number in the range nobody has, or null when there is none. */
+    private function firstFreeNumber(Collection $used): ?int
+    {
+        $taken = array_flip($used->all());
+
+        for ($n = $this->prefix_start; $n <= $this->prefix_end; $n++) {
+            if (! isset($taken[$n])) {
+                return $n;
+            }
+        }
+
+        return null;
     }
 }
