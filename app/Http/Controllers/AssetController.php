@@ -46,6 +46,7 @@ class AssetController extends Controller implements HasMiddleware
         'holder'         => 'employees.last_name',
         'purchase_date'  => 'assets.purchase_date',
         'warranty_until' => 'assets.warranty_until',
+        'condition'      => 'conditions.name',
     ];
 
     /** Query-string keys the asset list filters on — also what the dashboard links with. */
@@ -95,6 +96,7 @@ class AssetController extends Controller implements HasMiddleware
             ->with([
                 'brand:id,name',
                 'category:id,name,prefix',
+                'condition:id,name,tone',
                 'currentHolder:id,first_name,middle_name,last_name',
                 'currentLocation:id,name',
             ]);
@@ -106,6 +108,9 @@ class AssetController extends Controller implements HasMiddleware
         }
         if ($sortKey === 'holder') {
             $query->leftJoin('employees', 'assets.current_holder_id', '=', 'employees.id');
+        }
+        if ($sortKey === 'condition') {
+            $query->leftJoin('conditions', 'assets.condition_id', '=', 'conditions.id');
         }
 
         if ($sortKey) {
@@ -125,6 +130,9 @@ class AssetController extends Controller implements HasMiddleware
                 'brand'           => $a->brand ? ['name' => $a->brand->name] : null,
                 'category'        => $a->category ? ['name' => $a->category->name] : null,
                 'current_status'  => $a->current_status,
+                // The colour is set with the condition in master data, so a new
+                // or renamed condition carries its own colour into the list.
+                'condition'       => $a->condition ? ['name' => $a->condition->name, 'tone' => $a->condition->tone] : null,
                 'current_holder'  => $a->currentHolder ? ['full_name' => $a->currentHolder->full_name] : null,
                 'current_location'=> $a->currentLocation ? ['name' => $a->currentLocation->name] : null,
                 'purchase_date'   => $a->purchase_date?->format('Y-m-d'),

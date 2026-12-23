@@ -1,6 +1,5 @@
 <script setup>
 import { ref, watch, computed, nextTick } from 'vue';
-import { formatDateShort } from '@/lib/date';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -120,13 +119,6 @@ const statusTone = {
     replaced:   'slate',
 };
 
-const warrantyTone = {
-    active: 'emerald',
-    expiring_soon: 'amber',
-    expired: 'rose',
-    unknown: 'slate',
-};
-
 const sortExtras = computed(() => activeFilters.value);
 
 // ── Import modal ──
@@ -224,7 +216,7 @@ const exportUrl = computed(() => {
                                 <SortableTh field="current_status" :sort="filters?.sort" :direction="filters?.direction" url="/assets" :extra="sortExtras">Status</SortableTh>
                                 <SortableTh field="holder" :sort="filters?.sort" :direction="filters?.direction" url="/assets" :extra="sortExtras" class="hidden sm:table-cell">Holder / Location</SortableTh>
                                 <SortableTh field="purchase_date" :sort="filters?.sort" :direction="filters?.direction" url="/assets" :extra="sortExtras" class="hidden xl:table-cell">Age <span class="font-normal normal-case text-slate-400">(purchase / service)</span></SortableTh>
-                                <SortableTh field="warranty_until" :sort="filters?.sort" :direction="filters?.direction" url="/assets" :extra="sortExtras" class="hidden lg:table-cell">Warranty</SortableTh>
+                                <SortableTh field="condition" :sort="filters?.sort" :direction="filters?.direction" url="/assets" :extra="sortExtras" class="hidden lg:table-cell">Condition</SortableTh>
                                 <th class="text-right">Actions</th>
                             </tr>
                         </thead>
@@ -268,10 +260,8 @@ const exportUrl = computed(() => {
                                     </div>
                                 </td>
                                 <td class="hidden lg:table-cell">
-                                    <Badge :tone="warrantyTone[a.warranty_status]" dot>
-                                        {{ a.warranty_status === 'expiring_soon' ? 'soon' : a.warranty_status }}
-                                    </Badge>
-                                    <div class="text-[11px] text-slate-500 leading-tight">{{ formatDateShort(a.warranty_until) }}</div>
+                                    <Badge v-if="a.condition" :tone="a.condition.tone || 'slate'" dot>{{ a.condition.name }}</Badge>
+                                    <span v-else class="text-slate-400">&mdash;</span>
                                 </td>
                                 <td class="cell-right">
                                     <Link :href="`/assets/${a.id}`" class="btn-ghost" title="View details">
