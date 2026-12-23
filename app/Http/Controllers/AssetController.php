@@ -315,6 +315,11 @@ class AssetController extends Controller implements HasMiddleware
                     ? ($asset->deployment_date && $latestAssignment->movement_date?->equalTo($asset->deployment_date))
                     : false,
                 'notes'           => $asset->notes,
+                // What the printable sticker's QR code carries. Built here
+                // rather than in the browser so the rules that decide what
+                // goes in — and what is dropped to keep the code scannable —
+                // sit with the rest of the app's rules. @see AssetTagPayload
+                'tag_payload'     => app(\App\Services\AssetTagPayload::class)->for($asset),
                 'age_years'       => $asset->age_years,
                 'age_formatted'              => $asset->age_formatted,
                 'service_duration_formatted' => $asset->service_duration_formatted,
