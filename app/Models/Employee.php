@@ -35,9 +35,20 @@ class Employee extends Model
         'date_resigned' => 'date',
     ];
 
+    /**
+     * The name as it is written out, with one space between each part.
+     *
+     * Joining the three parts with spaces left a gap where a middle name was
+     * missing — "MARK JOEVEN  DE LUNA" — which reached the signature line of
+     * every printed accountability form.
+     */
     protected function fullName(): Attribute
     {
-        return Attribute::get(fn () => trim("{$this->first_name} {$this->middle_name} {$this->last_name}"));
+        return Attribute::get(fn () => implode(' ', array_filter(
+            array_map(fn ($part) => trim((string) $part),
+                [$this->first_name, $this->middle_name, $this->last_name]),
+            fn ($part) => $part !== ''
+        )));
     }
 
     /**
