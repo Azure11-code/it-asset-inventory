@@ -47,6 +47,15 @@ class AssetCodeRuleTest extends TestCase
         ]);
     }
 
+    private function adminUser(): User
+    {
+        return User::firstOrCreate(
+            ['username' => 'codeyearzzz'],
+            ['name' => 'Code Year Testzzz', 'email' => 'codeyearzzz@example.test',
+             'password' => bcrypt('secret'), 'is_admin' => true]
+        );
+    }
+
     private function makeAsset(string $tag): Asset
     {
         return Asset::create([
@@ -187,5 +196,57 @@ class AssetCodeRuleTest extends TestCase
                 'number'    => 9501,
                 'full'      => false,
             ]);
+    }
+
+    /**
+     * A code is numbered in the year the asset was bought.
+     *
+     * An asset bought in 2021 but entered in 2024 used to be given a 2024
+     * number, so the year in the code said when somebody typed it in rather
+     * than when the company acquired it.
+     */
+    public function test_the_next_tag_can_be_asked_for_an_earlier_year(): void
+    {
+        $this->assertStringStartsWith('2099AIM', $this->rule->nextTag(2099)['formatted']);
+        $this->assertStringStartsWith('2095AIM', $this->rule->nextTag(2095)['formatted']);
+    }
+
+    /** Each year counts on its own, so an old year starts at the range's floor. */
+    public function test_an_earlier_year_is_numbered_from_the_start_of_the_range(): void
+    {
+        $this->makeAsset(self::PREFIX . '9500');
+        $this->makeAsset(self::PREFIX . '9501');
+
+        $this->assertSame('2099AIM9502', $this->rule->nextTag(2099)['formatted'],
+            'the busy year carries on from its own last number');
+        $this->assertSame('2095AIM9500', $this->rule->nextTag(2095)['formatted'],
+            'an untouched year starts at the beginning of the range');
+    }
+
+    /** The year comes off a URL, so a nonsense one must not reach a tag. */
+    public function test_a_nonsense_year_in_the_url_is_ignored(): void
+    {
+        $thisYear = (int) date('Y');
+
+        foreach (['abc', '1', '0', '-5', '99999', '3500'] as $bad) {
+            $tag = $this->actingAs($this->adminUser())
+                ->getJson("/asset-code-rules/{$this->rule->id}/next?year=" . urlencode($bad))
+                ->assertOk()
+                ->json('formatted');
+
+            $this->assertStringStartsWith((string) $thisYear, (string) $tag,
+                "\"year={$bad}\" should fall back to this year, not mint a tag from it");
+        }
+    }
+
+    /** A year that is genuinely in the past is honoured. */
+    public function test_a_real_past_year_in_the_url_is_used(): void
+    {
+        $tag = $this->actingAs($this->adminUser())
+            ->getJson("/asset-code-rules/{$this->rule->id}/next?year=2095")
+            ->assertOk()
+            ->json('formatted');
+
+        $this->assertStringStartsWith('2095AIM', (string) $tag);
     }
 }

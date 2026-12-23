@@ -172,15 +172,32 @@ const rulePreview    = ref('');
 const ruleLoading    = ref(false);
 const ruleError      = ref('');
 
+/**
+ * The year the code is numbered in: the year it was bought.
+ *
+ * An asset bought in 2021 and entered into the system in 2024 was given a
+ * 2024 code, so its number said when somebody typed it in rather than when
+ * the company acquired it. 122 assets carry a year that way today.
+ */
+const tagYear = computed(() => {
+    const m = /^(\d{4})-/.exec(String(props.form.purchase_date || ''));
+
+    return m ? Number(m[1]) : null;
+});
+
 const applyRule = async (ruleId) => {
     if (!ruleId) { rulePreview.value = ''; return; }
     ruleLoading.value = true;
     ruleError.value = '';
     try {
-        const res  = await fetch(`/asset-code-rules/${ruleId}/next`, { headers: { Accept: 'application/json' } });
+        const year = tagYear.value;
+        const url  = `/asset-code-rules/${ruleId}/next` + (year ? `?year=${year}` : '');
+        const res  = await fetch(url, { headers: { Accept: 'application/json' } });
         const data = await res.json();
         if (data.full || !data.formatted) {
-            ruleError.value = 'Range is full — nothing to assign.';
+            ruleError.value = year
+                ? `Every number for ${year} is taken — nothing to assign.`
+                : 'Range is full — nothing to assign.';
             rulePreview.value = '';
             return;
         }
@@ -199,6 +216,15 @@ const applyRule = async (ruleId) => {
 };
 
 watch(selectedRuleId, (id) => applyRule(id));
+
+// Changing the purchase date changes which year the code belongs to, so the
+// number is drawn again — but only while the field still holds the number
+// this gave it. A tag typed by hand is left alone.
+watch(tagYear, () => {
+    if (selectedRuleId.value && props.form.asset_tag === rulePreview.value) {
+        applyRule(selectedRuleId.value);
+    }
+});
 </script>
 
 <template>

@@ -68,7 +68,11 @@ class AssetCodeRuleController extends Controller implements HasMiddleware
     /** Preview endpoint used by the Asset Create form: returns next tag for a rule. */
     public function next(AssetCodeRule $rule, Request $request)
     {
-        $year = $request->query('year') ? (int) $request->query('year') : null;
+        // A year arrives from the browser, so it is checked rather than
+        // trusted: "?year=abc" would otherwise cast to 1 and mint a tag
+        // numbered "1AIM0001". Anything that is not a calendar year falls
+        // back to the current year.
+        $year = $this->requestedYear($request);
         $next = $rule->nextTag($year);
         return response()->json([
             'rule_id'   => $rule->id,
@@ -77,6 +81,24 @@ class AssetCodeRuleController extends Controller implements HasMiddleware
             'formatted' => $next['formatted'] ?? null,
             'full'      => $next === null,
         ]);
+    }
+
+    /** The year a tag should be numbered in, or null to use the current one. */
+    private function requestedYear(Request $request): ?int
+    {
+        $year = $request->query('year');
+
+        if (! is_numeric($year)) {
+            return null;
+        }
+
+        $year = (int) $year;
+
+        // Wide on purpose: this is asking "is that a calendar year at all",
+        // not "is that a sensible year to buy a computer". The job is to
+        // stop 1, 0 and 99999 from reaching a tag, and the purchase date
+        // the browser reads this off is validated in its own right.
+        return ($year >= 1990 && $year <= 2100) ? $year : null;
     }
 
     private function validateData(Request $request): array
