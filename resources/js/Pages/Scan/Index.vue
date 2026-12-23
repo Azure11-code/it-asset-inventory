@@ -15,15 +15,23 @@ const flashOn   = ref(false);
 const hasFlash  = ref(false);
 
 // Extract a tag from any QR content — accepts:
-//   1. Full URL like http://host/scan/lookup?tag=LPT-001
-//   2. Legacy text QR that starts with "Asset Tag: LPT-001"
-//   3. Raw tag like "LPT-001"
+//   1. The sticker's code: the link on the first line, readable details under
+//   2. Full URL like http://host/scan/lookup?tag=LPT-001
+//   3. Legacy text QR that starts with "Asset Tag: LPT-001"
+//   4. Raw tag like "LPT-001"
 const extractTag = (raw) => {
     const s = String(raw || '').trim();
     if (!s) return null;
-    if (/^https?:\/\//i.test(s)) {
+
+    // Only the first line is the link. The URL parser quietly strips newlines
+    // from whatever it is given, so handing it the whole sticker payload
+    // folded every line that follows into the tag and the lookup found
+    // nothing.
+    const firstLine = s.split(/\r?\n/, 1)[0].trim();
+
+    if (/^https?:\/\//i.test(firstLine)) {
         try {
-            const url = new URL(s);
+            const url = new URL(firstLine);
             const t = url.searchParams.get('tag');
             if (t) return t;
             const m = url.pathname.match(/\/scan\/?([^/?#]+)$/);
@@ -32,8 +40,8 @@ const extractTag = (raw) => {
     }
     const legacy = s.match(/Asset Tag:\s*([^\r\n]+)/i);
     if (legacy) return legacy[1].trim();
-    // Otherwise treat the entire string as a tag if it looks reasonable.
-    return s.length <= 100 ? s : null;
+    // Otherwise treat the first line as a tag if it looks reasonable.
+    return firstLine.length <= 100 ? firstLine : null;
 };
 
 const goToLookup = (tag) => {

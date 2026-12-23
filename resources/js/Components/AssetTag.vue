@@ -32,20 +32,39 @@ const measure = (text, px, weight) => {
     return measureCtx.measureText(String(text)).width;
 };
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * A date as it is written out: "October 21, 2026".
+ *
+ * The parts are read off the string rather than passed through Date, because
+ * new Date('2026-10-21') is read as midnight UTC and prints as the 20th for
+ * anyone west of Greenwich. A printed label cannot be argued with, so the
+ * date on it must not depend on where the browser thinks it is.
+ */
+const prettyDate = (value) => {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+    if (!parts) return value || 'N/A';
+
+    const month = MONTHS[Number(parts[2]) - 1];
+    return month ? `${month} ${Number(parts[3])}, ${parts[1]}` : value;
+};
+
 // N/A when brand-new — never issued yet or first issuance.
 const transferredDate = computed(() => {
     const a = props.asset;
     if (!a.current_holder) return 'N/A';
     if (a.is_first_issuance) return 'N/A';
-    return a.assigned_since || 'N/A';
+    return a.assigned_since ? prettyDate(a.assigned_since) : 'N/A';
 });
 
 const values = computed(() => [
     (props.asset.category?.name || props.asset.description || 'N/A').toUpperCase(),
     props.asset.asset_tag || 'N/A',
     props.asset.serial_number || 'N/A',
-    props.asset.purchase_date || 'N/A',
-    props.asset.deployment_date || 'N/A',
+    props.asset.purchase_date ? prettyDate(props.asset.purchase_date) : 'N/A',
+    props.asset.deployment_date ? prettyDate(props.asset.deployment_date) : 'N/A',
     transferredDate.value,
 ]);
 
