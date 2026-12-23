@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { formatDateTime } from '@/lib/date';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -207,7 +208,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     </div>
                     <div class="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
                         <span>{{ formatSize(a.size_bytes) }}</span>
-                        <span>{{ a.created_at }}</span>
+                        <span>{{ formatDateTime(a.created_at) }}</span>
                     </div>
                 </div>
             </div>
@@ -297,7 +298,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                             >{{ active.entity_label }}</span>
                             {{ active.parent_title }}
                             <span v-if="active.parent_subtitle"> · {{ active.parent_subtitle }}</span>
-                            <span class="opacity-70"> · {{ formatSize(active.size_bytes) }} · {{ active.created_at }}</span>
+                            <span class="opacity-70"> · {{ formatSize(active.size_bytes) }} · {{ formatDateTime(active.created_at) }}</span>
                         </div>
                         <div class="mt-3 flex flex-wrap gap-2 justify-center">
                             <a

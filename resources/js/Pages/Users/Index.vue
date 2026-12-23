@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import { router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -175,7 +176,7 @@ const badgeCount = computed(() => (row) => {
                                     <Badge v-if="row.is_admin" tone="rose" dot>Admin</Badge>
                                     <Badge v-else tone="slate" dot>{{ row.permissions?.length || 0 }} perms</Badge>
                                 </td>
-                                <td class="cell-muted hidden lg:table-cell">{{ row.created_at }}</td>
+                                <td class="cell-muted hidden lg:table-cell">{{ formatDateShort(row.created_at) }}</td>
                                 <td class="cell-right">
                                     <div class="inline-flex items-center gap-1">
                                         <button class="btn-ghost" @click="openEdit(row)"><PencilSquareIcon class="h-4 w-4" /></button>

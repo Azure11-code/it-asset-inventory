@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -40,7 +41,7 @@ const initials = computed(() => {
     return (f + l).toUpperCase();
 });
 
-const fmt = (d) => d ? new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const fmt = (d) => formatDateShort(d);
 
 const statusTone = {
     active:   'emerald',

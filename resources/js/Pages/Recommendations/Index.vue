@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -93,12 +94,12 @@ const statusTone = { draft: 'slate', submitted: 'sky', approved: 'emerald', clos
                                 <td>
                                     <Link :href="`/recommendations/${r.id}`" class="cell-strong text-brand-600 hover:underline">{{ r.doc_no }}</Link>
                                     <div class="md:hidden text-[11px] text-slate-500 truncate max-w-[220px]">{{ r.subject }}</div>
-                                    <div class="sm:hidden text-[11px] text-slate-400 truncate">{{ r.requestor || '—' }} · {{ r.report_date }}</div>
+                                    <div class="sm:hidden text-[11px] text-slate-400 truncate">{{ r.requestor || '—' }} · {{ formatDateShort(r.report_date) }}</div>
                                 </td>
                                 <td class="max-w-xs truncate hidden md:table-cell">{{ r.subject }}</td>
                                 <td class="hidden sm:table-cell">{{ r.requestor || '—' }}</td>
                                 <td class="cell-muted hidden lg:table-cell">{{ r.asset?.asset_tag || '—' }}</td>
-                                <td class="cell-muted hidden md:table-cell">{{ r.report_date }}</td>
+                                <td class="cell-muted hidden md:table-cell">{{ formatDateShort(r.report_date) }}</td>
                                 <td><Badge :tone="statusTone[r.status] || 'slate'" dot>{{ r.status }}</Badge></td>
                                 <td class="cell-right">
                                     <Link :href="`/recommendations/${r.id}`" class="btn-ghost" title="View / Print">

@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { formatDateTime } from '@/lib/date';
 import { router, useForm } from '@inertiajs/vue3';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { usePermissions } from '@/composables/usePermissions';
@@ -111,7 +112,7 @@ const formatSize = (b) => {
                         {{ formatSize(a.size_bytes) }}
                         <span v-if="a.label"> · {{ a.label }}</span>
                         <span v-if="a.uploaded_by"> · by {{ a.uploaded_by }}</span>
-                        <span v-if="a.created_at"> · {{ a.created_at }}</span>
+                        <span v-if="a.created_at"> · {{ formatDateTime(a.created_at) }}</span>
                     </div>
                 </div>
                 <div class="inline-flex items-center gap-1">

@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { formatDate } from '@/lib/date';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -22,11 +23,9 @@ const props = defineProps({
 
 const statusTone = { draft: 'slate', submitted: 'sky', approved: 'emerald', closed: 'slate' };
 
-const fmtDate = (s) => {
-    if (!s) return '';
-    const d = new Date(s);
-    return d.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
-};
+// Printed documents spell the date out in full: "November 16, 2026",
+// and leave the line blank rather than show a dash when there is no date.
+const fmtDate = (s) => formatDate(s, '');
 
 const downloading = ref(false);
 const downloadPng = async () => {

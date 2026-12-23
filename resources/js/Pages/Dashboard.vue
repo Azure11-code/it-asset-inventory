@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Badge from '@/Components/Badge.vue';
@@ -492,7 +493,7 @@ const warrantyTiles = computed(() => [
                                 <template v-else-if="m.type === 'return'">from {{ m.from_employee?.full_name }}</template>
                                 <template v-else>{{ m.from_employee?.full_name }} → {{ m.to_employee?.full_name }}</template>
                             </p>
-                            <p class="text-xs text-slate-400">{{ m.movement_date }}</p>
+                            <p class="text-xs text-slate-400">{{ formatDateShort(m.movement_date) }}</p>
                         </div>
                     </li>
                 </ol>

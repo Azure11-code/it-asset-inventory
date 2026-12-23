@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, computed, nextTick } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -270,7 +271,7 @@ const exportUrl = computed(() => {
                                     <Badge :tone="warrantyTone[a.warranty_status]" dot>
                                         {{ a.warranty_status === 'expiring_soon' ? 'soon' : a.warranty_status }}
                                     </Badge>
-                                    <div class="text-[11px] text-slate-500 leading-tight">{{ a.warranty_until || '—' }}</div>
+                                    <div class="text-[11px] text-slate-500 leading-tight">{{ formatDateShort(a.warranty_until) }}</div>
                                 </td>
                                 <td class="cell-right">
                                     <Link :href="`/assets/${a.id}`" class="btn-ghost" title="View details">

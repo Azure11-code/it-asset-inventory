@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -93,13 +94,13 @@ const statusTone = { draft: 'slate', submitted: 'sky', approved: 'emerald', clos
                                 <td>
                                     <Link :href="`/incidents/${r.id}`" class="cell-strong text-brand-600 hover:underline">{{ r.ir_no }}</Link>
                                     <div class="sm:hidden text-[11px] text-slate-500 truncate max-w-[220px]">{{ r.end_user || '—' }}</div>
-                                    <div class="md:hidden text-[11px] text-slate-400">{{ r.asset?.asset_tag || '—' }} · {{ r.report_date }}</div>
+                                    <div class="md:hidden text-[11px] text-slate-400">{{ r.asset?.asset_tag || '—' }} · {{ formatDateShort(r.report_date) }}</div>
                                     <div class="lg:hidden text-[11px] text-slate-500 truncate max-w-[220px]">{{ r.reported_problem }}</div>
                                 </td>
                                 <td class="cell-muted hidden md:table-cell">{{ r.asset?.asset_tag || '—' }}</td>
                                 <td class="hidden sm:table-cell">{{ r.end_user || '—' }}</td>
                                 <td class="cell-muted max-w-xs truncate hidden lg:table-cell">{{ r.reported_problem }}</td>
-                                <td class="cell-muted hidden md:table-cell">{{ r.report_date }}</td>
+                                <td class="cell-muted hidden md:table-cell">{{ formatDateShort(r.report_date) }}</td>
                                 <td>
                                     <Badge :tone="statusTone[r.status] || 'slate'" dot>{{ r.status }}</Badge>
                                 </td>

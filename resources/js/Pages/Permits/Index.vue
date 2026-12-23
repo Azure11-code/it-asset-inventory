@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
+import { formatDateShort } from '@/lib/date';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -108,13 +109,13 @@ const sortExtras = computed(() => ({
                                     <div class="text-[11px] text-slate-500 truncate max-w-[220px]">{{ p.purpose }}</div>
                                     <!-- Fold employee + date onto mobile -->
                                     <div class="sm:hidden text-[11px] text-slate-500 truncate">{{ p.employee?.name || '—' }}</div>
-                                    <div class="md:hidden text-[11px] text-slate-400">{{ p.date_borrow }} → {{ p.date_return }}</div>
+                                    <div class="md:hidden text-[11px] text-slate-400">{{ formatDateShort(p.date_borrow) }} → {{ formatDateShort(p.date_return) }}</div>
                                 </td>
                                 <td class="hidden sm:table-cell">{{ p.employee?.name || '—' }}</td>
                                 <td class="cell-muted hidden lg:table-cell">{{ p.destination }}</td>
                                 <td class="hidden md:table-cell">
-                                    <div class="text-xs text-slate-700">{{ p.date_borrow }}</div>
-                                    <div class="text-[11px] text-slate-500">→ {{ p.date_return }}</div>
+                                    <div class="text-xs text-slate-700">{{ formatDateShort(p.date_borrow) }}</div>
+                                    <div class="text-[11px] text-slate-500">→ {{ formatDateShort(p.date_return) }}</div>
                                 </td>
                                 <td class="cell-right hidden lg:table-cell">{{ p.item_count }}</td>
                                 <td>

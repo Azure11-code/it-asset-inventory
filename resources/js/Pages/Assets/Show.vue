@@ -10,6 +10,7 @@ import FormField from '@/Components/FormField.vue';
 import Combobox from '@/Components/Combobox.vue';
 import AssetTag from '@/Components/AssetTag.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { formatDate, formatDateTime } from '@/lib/date';
 
 const { can } = usePermissions();
 
@@ -287,7 +288,7 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                 </p>
                 <p v-if="asset.current_holder" class="text-[11px] text-slate-500">
                     <template v-if="asset.assigned_since">
-                        {{ asset.is_first_issuance ? 'Deployed' : 'Transferred' }}: {{ asset.assigned_since }}
+                        {{ asset.is_first_issuance ? 'Deployed' : 'Transferred' }}: {{ formatDate(asset.assigned_since) }}
                     </template>
                     <template v-else>new — no transfer date</template>
                 </p>
@@ -304,11 +305,11 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                     {{ asset.age_formatted || '—' }}
                 </p>
                 <p class="text-[11px] text-slate-500">
-                    Purchased {{ asset.purchase_date || 'unknown' }} · {{ asset.expected_lifespan_years }}yr lifespan
+                    Purchased {{ formatDate(asset.purchase_date, 'unknown') }} · {{ asset.expected_lifespan_years }}yr lifespan
                 </p>
                 <p v-if="asset.service_duration_formatted" class="mt-0.5 text-[11px] text-slate-500">
                     In service: <span class="font-medium text-slate-700">{{ asset.service_duration_formatted }}</span>
-                    <template v-if="asset.deployment_date"> (since {{ asset.deployment_date }})</template>
+                    <template v-if="asset.deployment_date"> (since {{ formatDate(asset.deployment_date) }})</template>
                 </p>
             </div>
 
@@ -321,7 +322,7 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                         {{ asset.warranty_status === 'expiring_soon' ? 'expiring soon' : asset.warranty_status }}
                     </Badge>
                 </div>
-                <p class="mt-1 text-[11px] text-slate-500">Until {{ asset.warranty_until || '—' }}</p>
+                <p class="mt-1 text-[11px] text-slate-500">Until {{ formatDate(asset.warranty_until) }}</p>
             </div>
 
             <div class="card p-3">
@@ -382,11 +383,11 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                     </div>
                     <div class="grid grid-cols-3 px-4 py-2">
                         <dt class="text-xs text-slate-500">Purchase Date</dt>
-                        <dd class="col-span-2 text-xs font-medium text-slate-900">{{ asset.purchase_date || '—' }}</dd>
+                        <dd class="col-span-2 text-xs font-medium text-slate-900">{{ formatDate(asset.purchase_date) }}</dd>
                     </div>
                     <div class="grid grid-cols-3 px-4 py-2">
                         <dt class="text-xs text-slate-500">Deployment Date</dt>
-                        <dd class="col-span-2 text-xs font-medium text-slate-900">{{ asset.deployment_date || '—' }}</dd>
+                        <dd class="col-span-2 text-xs font-medium text-slate-900">{{ formatDate(asset.deployment_date) }}</dd>
                     </div>
                     <div v-if="asset.notes" class="px-4 py-2">
                         <dt class="text-xs text-slate-500">Notes</dt>
@@ -423,7 +424,7 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                                     <p class="text-xs font-semibold text-slate-900 capitalize">{{ m.type }}</p>
-                                    <p class="text-[11px] text-slate-500">{{ m.movement_date }}</p>
+                                    <p class="text-[11px] text-slate-500">{{ formatDate(m.movement_date) }}</p>
                                 </div>
                                 <p class="text-xs text-slate-600">
                                     <template v-if="m.type === 'issuance'">
@@ -484,7 +485,7 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                                             <Badge tone="brand">REC · {{ pc.recommendation.doc_no }}</Badge>
                                         </Link>
                                     </div>
-                                    <p class="text-[11px] text-slate-500">{{ pc.changed_at }}</p>
+                                    <p class="text-[11px] text-slate-500">{{ formatDate(pc.changed_at) }}</p>
                                 </div>
                                 <div class="mt-0.5 grid gap-1 sm:grid-cols-[1fr_auto_1fr] sm:items-center text-xs text-slate-600">
                                     <div class="truncate"><span class="text-slate-400">From:</span> {{ pc.old_value || '—' }}</div>
@@ -622,11 +623,11 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                     </div>
                     <div>
                         <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Logged</p>
-                        <p class="mt-0.5 text-xs text-slate-700">{{ editingMovement.created_at || '—' }}</p>
+                        <p class="mt-0.5 text-xs text-slate-700">{{ formatDateTime(editingMovement.created_at) }}</p>
                     </div>
                     <div>
                         <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Updated</p>
-                        <p class="mt-0.5 text-xs text-slate-700">{{ editingMovement.updated_at || '—' }}</p>
+                        <p class="mt-0.5 text-xs text-slate-700">{{ formatDateTime(editingMovement.updated_at) }}</p>
                     </div>
                     <div>
                         <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">By</p>

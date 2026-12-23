@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { formatDateTime } from '@/lib/date';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PageHeader from '@/Components/PageHeader.vue';
@@ -118,7 +119,7 @@ const doDelete = () => {
                                     </Badge>
                                 </td>
                                 <td class="cell-muted">{{ formatSize(b.size_bytes) }}</td>
-                                <td class="cell-muted">{{ b.created_at }}</td>
+                                <td class="cell-muted">{{ formatDateTime(b.created_at) }}</td>
                                 <td class="cell-right">
                                     <a :href="`/backups/${encodeURIComponent(b.name)}/download`"
                                        class="btn-ghost" title="Download">
