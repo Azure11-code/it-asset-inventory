@@ -15,16 +15,39 @@ use Tests\TestCase;
  *
  * Scanned in the warehouse with no signal, the code can only show what is
  * inside it; scanned at a desk, the link is the point. It is one fixed
- * string and cannot tell the two apart, so it holds both — and what it holds
- * is what the printed label has no room for: the rest of the set, who holds
- * it, and what is inside it.
+ * string and cannot tell the two apart, so it holds both.
+ *
+ * It holds little, and that is the design. Every character put into a QR
+ * code makes its printed squares finer, and a code a phone cannot read
+ * carries nothing at all. These tests mostly guard the ceiling.
  */
 class AssetTagPayloadTest extends TestCase
 {
     use DatabaseTransactions;
 
+    /**
+     * Characters a QR code holds at each version, byte mode, error
+     * correction level M — the level the sticker is drawn at.
+     *
+     * The version fixes the grid: version 1 is 21x21 squares and each
+     * version after adds 4 to a side. This is what ties a character count
+     * to a printed square size, and so to whether a phone can read it.
+     */
+    private const CAPACITY_AT_LEVEL_M = [
+        1 => 14, 2 => 26, 3 => 42, 4 => 62, 5 => 84, 6 => 106,
+        7 => 122, 8 => 152, 9 => 180, 10 => 213, 11 => 251, 12 => 287,
+    ];
+
+    /** The sticker prints 7.71 cm wide and the code takes 216 of its 600 units. */
+    private const QR_WIDTH_MM = 216 / 600 * 77.1;
+
+    /**
+     * Below about this, a phone camera stops resolving the squares off a
+     * print. It is the number the whole budget exists to stay above.
+     */
+    private const LEGIBLE_SQUARE_MM = 0.5;
+
     private Category $desktops;
-    private Category $monitors;
     private Employee $holder;
 
     protected function setUp(): void
@@ -32,7 +55,6 @@ class AssetTagPayloadTest extends TestCase
         parent::setUp();
 
         $this->desktops = Category::create(['name' => 'ZZ Desktop', 'slug' => 'zz-desktop-p', 'prefix' => 'ZZD']);
-        $this->monitors = Category::create(['name' => 'ZZ Monitor', 'slug' => 'zz-monitor-p', 'prefix' => 'ZZM']);
 
         $department   = Department::create(['code' => 'ZZPY', 'name' => 'ZZ Payload']);
         $this->holder = Employee::create([
@@ -57,6 +79,18 @@ class AssetTagPayloadTest extends TestCase
         return app(AssetTagPayload::class)->for($asset);
     }
 
+    /** Squares to a side for a payload of this length. */
+    private function squaresPerSide(int $length): int
+    {
+        foreach (self::CAPACITY_AT_LEVEL_M as $version => $capacity) {
+            if ($length <= $capacity) {
+                return 17 + 4 * $version;
+            }
+        }
+
+        $this->fail("A payload of {$length} characters does not fit a code this sticker can print.");
+    }
+
     public function test_the_link_comes_first_so_a_scanner_offers_it(): void
     {
         $asset = $this->make('ZZP-0001', $this->desktops, ['serial_number' => 'SN-1']);
@@ -70,128 +104,71 @@ class AssetTagPayloadTest extends TestCase
     }
 
     /**
-     * The old printed stickers listed the desktop's serial and the monitor's
-     * serial together. The tag has room for one, so the code carries the set.
-     */
-    public function test_both_pieces_of_a_set_are_listed(): void
-    {
-        $desktop = $this->make('2099AIM7700-01', $this->desktops, ['serial_number' => 'DESK-123']);
-        $this->make('2099AIM7700-02', $this->monitors, ['serial_number' => 'MON-456']);
-
-        $payload = $this->payloadFor($desktop);
-
-        $this->assertStringContainsString('SET 2099AIM7700', $payload);
-        $this->assertStringContainsString('DESK-123', $payload);
-        $this->assertStringContainsString('MON-456', $payload,
-            'the partner serial is the whole reason the set is in the code');
-    }
-
-    /** Read from the monitor's sticker, the set reads the same way. */
-    public function test_either_piece_of_a_set_shows_the_whole_set(): void
-    {
-        $this->make('2099AIM7710-01', $this->desktops, ['serial_number' => 'DESK-777']);
-        $monitor = $this->make('2099AIM7710-02', $this->monitors, ['serial_number' => 'MON-888']);
-
-        $payload = $this->payloadFor($monitor);
-
-        $this->assertStringContainsString('DESK-777', $payload);
-        $this->assertStringContainsString('MON-888', $payload);
-    }
-
-    /**
-     * A three-digit suffix is a sequence number, not a set.
+     * The one thing the code must say offline: which device this is.
      *
-     * TEMP-SV-001 through -007 are seven separate servers. Treating the
-     * suffix as a set marker would glue them into one bogus seven-piece set.
+     * Read with no signal, the link is just text. What makes the scan worth
+     * anything out in a warehouse is the type, the code and the serial.
      */
-    public function test_a_three_digit_suffix_is_not_a_set(): void
+    public function test_the_device_is_identified_in_plain_text(): void
     {
-        $server = $this->make('ZZTEMP-SV-001', $this->desktops, ['serial_number' => 'SRV-1']);
-        $this->make('ZZTEMP-SV-002', $this->desktops, ['serial_number' => 'SRV-2']);
+        $asset = $this->make('ZZP-0002', $this->desktops, ['serial_number' => 'SN-2']);
 
-        $payload = $this->payloadFor($server);
+        $payload = $this->payloadFor($asset);
 
-        $this->assertStringNotContainsString('SET ', $payload);
-        $this->assertStringNotContainsString('SRV-2', $payload,
-            'a different server is not part of this one');
-        $this->assertStringContainsString('SRV-1', $payload);
+        $this->assertStringContainsString('ZZ DESKTOP ZZP-0002', $payload);
+        $this->assertStringContainsString('S/N SN-2', $payload);
     }
 
-    /** A piece whose partner was never recorded stands on its own. */
-    public function test_a_lone_piece_falls_back_to_its_own_details(): void
+    /** A missing serial is said plainly rather than left out. */
+    public function test_a_missing_serial_is_said_rather_than_omitted(): void
     {
-        $lone = $this->make('2099AIM7720-02', $this->monitors, ['serial_number' => 'ONLY-1']);
+        $asset = $this->make('ZZP-0003', $this->desktops);
 
-        $payload = $this->payloadFor($lone);
-
-        $this->assertStringNotContainsString('SET ', $payload);
-        $this->assertStringContainsString('ONLY-1', $payload);
+        $this->assertStringContainsString('S/N N/A', $this->payloadFor($asset),
+            'left out, a reader cannot tell whether the code dropped it');
     }
 
-    public function test_the_holder_and_department_are_carried(): void
+    public function test_the_holder_and_department_are_carried_when_they_fit(): void
     {
-        $asset = $this->make('ZZP-0002', $this->desktops, [
-            'serial_number'     => 'SN-2',
+        $asset = $this->make('ZZP-4', $this->desktops, [
+            'serial_number'     => 'SN-4',
             'current_holder_id' => $this->holder->id,
             'current_status'    => 'assigned',
         ]);
 
         $payload = $this->payloadFor($asset);
 
-        $this->assertStringContainsString('HOLDER Juan Dela Cruz', $payload);
+        $this->assertStringContainsString('Juan Dela Cruz', $payload);
         $this->assertStringContainsString('ZZ Payload', $payload);
     }
 
-    /** Specs are shortened the way the accountability form shortens them. */
-    public function test_the_specs_are_tidied_before_they_go_in(): void
-    {
-        $asset = $this->make('ZZP-0003', $this->desktops, [
-            'serial_number'  => 'SN-3',
-            'specifications' => [
-                ['key' => 'Processor', 'value' => '12th Gen Intel(R) Core(TM) i5-12400'],
-                ['key' => 'Ram',       'value' => '8 GB'],
-                ['key' => 'Storage 1', 'value' => '512 GB SSD'],
-                ['key' => 'OS Name',   'value' => 'Windows 11 Pro'],
-            ],
-        ]);
-
-        $payload = $this->payloadFor($asset);
-
-        $this->assertStringContainsString('SPEC Intel i5-12400 / 8GB / 512GB SSD / Win 11 Pro', $payload);
-    }
-
     /**
-     * The code must never get so dense it stops scanning.
+     * The holder is the first line dropped when the code runs out of room.
      *
-     * Past the budget the perishable lines go first — specs, then the holder
-     * — because the link still answers for those and stays current.
+     * It is also the line that stops being true on its own: the sticker
+     * stays on the device when the device changes hands. The link answers
+     * the question correctly for as long as the sticker lasts.
      */
-    public function test_an_overlong_payload_is_trimmed_rather_than_left_to_get_denser(): void
+    public function test_the_holder_gives_way_before_the_code_gets_denser(): void
     {
-        $asset = $this->make('2099AIM7730-01', $this->desktops, [
-            'serial_number'     => str_repeat('S', 40),
+        $asset = $this->make('ZZP-0005', $this->desktops, [
+            'serial_number'     => str_repeat('S', 60),
             'current_holder_id' => $this->holder->id,
-            'specifications'    => [
-                ['key' => 'Processor', 'value' => str_repeat('P', 90)],
-                ['key' => 'Storage 1', 'value' => str_repeat('D', 90)],
-            ],
+            'current_status'    => 'assigned',
         ]);
-        $this->make('2099AIM7730-02', $this->monitors, ['serial_number' => str_repeat('M', 40)]);
 
         $payload = $this->payloadFor($asset);
 
-        $this->assertLessThanOrEqual(AssetTagPayload::BUDGET, mb_strlen($payload),
-            'a code denser than the budget stops scanning off a printed label');
-        $this->assertStringNotContainsString('SPEC ', $payload, 'the specs go first');
+        $this->assertLessThanOrEqual(AssetTagPayload::BUDGET, mb_strlen($payload));
+        $this->assertStringNotContainsString('Juan Dela Cruz', $payload);
         $this->assertStringContainsString('/scan/lookup', $payload, 'the link always survives');
     }
 
     /** Whatever else is dropped, the link is never dropped. */
     public function test_the_link_survives_even_an_absurd_asset(): void
     {
-        $asset = $this->make('ZZP-0004', $this->desktops, [
+        $asset = $this->make('ZZP-0006', $this->desktops, [
             'serial_number' => str_repeat('X', 240),
-            'specifications' => [['key' => 'Processor', 'value' => str_repeat('Y', 240)]],
         ]);
 
         $payload = $this->payloadFor($asset);
@@ -200,22 +177,53 @@ class AssetTagPayloadTest extends TestCase
         $this->assertLessThanOrEqual(AssetTagPayload::BUDGET, mb_strlen($payload));
     }
 
-    /** A missing date is said plainly rather than left blank. */
-    public function test_missing_dates_read_as_not_available(): void
+    /**
+     * The budget has to keep the printed squares big enough to scan.
+     *
+     * This is the test that explains the number. Raising BUDGET past the
+     * point where the squares fall under half a millimetre brings back
+     * exactly the failure it was lowered to fix: a sticker that looks
+     * right and that no phone will read.
+     */
+    public function test_the_budget_keeps_the_printed_squares_legible(): void
     {
-        $asset = $this->make('ZZP-0005', $this->desktops, ['serial_number' => 'SN-5']);
+        $squares = $this->squaresPerSide(AssetTagPayload::BUDGET);
+        $perSquare = self::QR_WIDTH_MM / $squares;
 
-        $payload = $this->payloadFor($asset);
+        $this->assertGreaterThanOrEqual(self::LEGIBLE_SQUARE_MM, $perSquare, sprintf(
+            'at %d characters the code is %dx%d squares, %.2f mm each — too fine to scan off a print',
+            AssetTagPayload::BUDGET, $squares, $squares, $perSquare
+        ));
+    }
 
-        $this->assertStringContainsString('PURCHASED N/A', $payload);
-        $this->assertStringContainsString('DEPLOYED  N/A', $payload);
+    /** And every real asset has to stay inside that budget, not just the ceiling. */
+    public function test_a_fully_loaded_asset_still_prints_a_legible_code(): void
+    {
+        $asset = $this->make('2099AIM7799-01', $this->desktops, [
+            'serial_number'     => 'T3M0PH0150938ND',
+            'current_holder_id' => $this->holder->id,
+            'current_status'    => 'assigned',
+            'purchase_date'     => '2025-06-05',
+            'deployment_date'   => '2026-10-21',
+            'specifications'    => [
+                ['key' => 'Processor', 'value' => '12th Gen Intel(R) Core(TM) i5-12400'],
+                ['key' => 'OS Name',   'value' => 'Windows 11 Pro'],
+            ],
+        ]);
+
+        $squares = $this->squaresPerSide(mb_strlen($this->payloadFor($asset)));
+
+        $this->assertGreaterThanOrEqual(
+            self::LEGIBLE_SQUARE_MM,
+            self::QR_WIDTH_MM / $squares,
+            'a real asset with everything filled in must still scan'
+        );
     }
 
     /** The asset page ships the payload, which is what the sticker renders. */
     public function test_the_asset_page_ships_the_payload_for_the_sticker(): void
     {
         $asset = $this->make('2099AIM7740-01', $this->desktops, ['serial_number' => 'PAGE-1']);
-        $this->make('2099AIM7740-02', $this->monitors, ['serial_number' => 'PAGE-2']);
 
         $admin = \App\Models\User::create([
             'name' => 'Tag Testzzz', 'username' => 'tagtestzzz',
@@ -229,40 +237,6 @@ class AssetTagPayloadTest extends TestCase
             ->viewData('page')['props']['asset']['tag_payload'];
 
         $this->assertStringContainsString('/scan/lookup', $payload);
-        $this->assertStringContainsString('PAGE-2', $payload,
-            'the sticker needs the partner serial the label has no room for');
-    }
-
-    /**
-     * Month, then day, then year — never the machine ordering.
-     *
-     * A date that leads with the year is unreadable at a glance on a sticker,
-     * and one that leads with the day is worse: 06/05 is read as June 5 here,
-     * so the wrong order is not obviously wrong, it is quietly wrong.
-     */
-    public function test_dates_lead_with_the_month(): void
-    {
-        $asset = $this->make('ZZP-0006', $this->desktops, [
-            'serial_number'   => 'SN-6',
-            'purchase_date'   => '2025-06-05',
-            'deployment_date' => '2026-10-21',
-        ]);
-
-        $payload = $this->payloadFor($asset);
-
-        $this->assertStringContainsString('PURCHASED 06/05/2025', $payload);
-        $this->assertStringContainsString('DEPLOYED  10/21/2026', $payload);
-        $this->assertStringNotContainsString('2025-06-05', $payload,
-            'the year must not lead the date');
-    }
-
-    /** Writing the date month-first must not cost the code any detail. */
-    public function test_the_readable_date_is_no_longer_than_the_machine_one(): void
-    {
-        $this->assertSame(
-            strlen('2026-10-21'),
-            strlen(date(\App\Services\AssetTagPayload::DATE_FORMAT, mktime(0, 0, 0, 10, 21, 2026))),
-            'a longer date would push the specs out of the code'
-        );
+        $this->assertStringContainsString('PAGE-1', $payload);
     }
 }

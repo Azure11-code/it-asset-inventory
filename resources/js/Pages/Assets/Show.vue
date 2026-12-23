@@ -774,7 +774,7 @@ const deletePart = () => router.delete(`/assets/${props.asset.id}/part-changes/$
                 <AssetTag ref="assetTagRef" :asset="asset" />
             </div>
             <div class="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
-                <p class="text-xs text-slate-500">PNG at 600 dpi, sized to print at 7.71 × 4.37 cm. The code carries the details and the link.</p>
+                <p class="text-xs text-slate-500">PNG at 600 dpi, sized to print at 7.71 × 4.37 cm. The code carries the asset's identity and the link.</p>
                 <div class="flex gap-2">
                     <button type="button" class="btn-secondary" @click="showPrintTag = false">Close</button>
                     <button type="button" class="btn-primary" :disabled="downloading" @click="doDownload">
