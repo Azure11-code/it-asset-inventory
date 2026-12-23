@@ -232,4 +232,37 @@ class AssetTagPayloadTest extends TestCase
         $this->assertStringContainsString('PAGE-2', $payload,
             'the sticker needs the partner serial the label has no room for');
     }
+
+    /**
+     * Month, then day, then year — never the machine ordering.
+     *
+     * A date that leads with the year is unreadable at a glance on a sticker,
+     * and one that leads with the day is worse: 06/05 is read as June 5 here,
+     * so the wrong order is not obviously wrong, it is quietly wrong.
+     */
+    public function test_dates_lead_with_the_month(): void
+    {
+        $asset = $this->make('ZZP-0006', $this->desktops, [
+            'serial_number'   => 'SN-6',
+            'purchase_date'   => '2025-06-05',
+            'deployment_date' => '2026-10-21',
+        ]);
+
+        $payload = $this->payloadFor($asset);
+
+        $this->assertStringContainsString('PURCHASED 06/05/2025', $payload);
+        $this->assertStringContainsString('DEPLOYED  10/21/2026', $payload);
+        $this->assertStringNotContainsString('2025-06-05', $payload,
+            'the year must not lead the date');
+    }
+
+    /** Writing the date month-first must not cost the code any detail. */
+    public function test_the_readable_date_is_no_longer_than_the_machine_one(): void
+    {
+        $this->assertSame(
+            strlen('2026-10-21'),
+            strlen(date(\App\Services\AssetTagPayload::DATE_FORMAT, mktime(0, 0, 0, 10, 21, 2026))),
+            'a longer date would push the specs out of the code'
+        );
+    }
 }

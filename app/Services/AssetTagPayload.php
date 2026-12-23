@@ -33,15 +33,22 @@ class AssetTagPayload
     /** A set suffix is exactly two digits; three digits is a sequence number. */
     private const SET_SUFFIX = '/-\d{2}$/';
 
+    /** Month, then day, then year — never the machine ordering. */
+    public const DATE_FORMAT = 'm/d/Y';
+
     public function for(Asset $asset): string
     {
         $link   = url('/scan/lookup?tag=' . urlencode((string) $asset->asset_tag));
         $set    = $this->setLines($asset);
         // No set? Then the asset's own name and serial still belong in the code.
         $own    = $set === [] ? $this->ownLines($asset) : [];
+        // Month first, the way the dates are written everywhere else on the
+        // sticker and on the accountability form. It costs nothing to read
+        // well here: "10/21/2026" is the same ten characters as the machine
+        // ordering it replaces, so no detail is pushed out of the code.
         $dates  = [
-            'PURCHASED ' . ($asset->purchase_date?->format('Y-m-d') ?: 'N/A'),
-            'DEPLOYED  ' . ($asset->deployment_date?->format('Y-m-d') ?: 'N/A'),
+            'PURCHASED ' . ($asset->purchase_date?->format(self::DATE_FORMAT) ?: 'N/A'),
+            'DEPLOYED  ' . ($asset->deployment_date?->format(self::DATE_FORMAT) ?: 'N/A'),
         ];
         $holder = $this->holderLine($asset);
         $spec   = $this->specLine($asset);
