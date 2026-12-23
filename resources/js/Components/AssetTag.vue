@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue';
-import { formatDate } from '@/lib/date';
+import { formatDateNumeric } from '@/lib/date';
 import QrcodeVue from 'qrcode.vue';
 
 const props = defineProps({
@@ -16,12 +16,25 @@ const TAG_W = 600, TAG_H = 340;
 const PRINT_W_MM = 77.1, PRINT_H_MM = 43.7;
 const PRINT_DPI  = 600;
 
-// ── layout ───────────────────────────────────────────────────────────────
-const LABELS = ['ASSET TYPE', 'ASSET CODE', 'SERIAL NUMBER',
-                'PURCHASED DATE', 'DEPLOYED DATE', 'TRANSFERRED DATE'];
-const QR_SIZE = 216, QR_X = 360, QR_Y = 96;
+// The rows that are always printed. The transferred date joins them only
+// once there has been a transfer — see `rows` below.
+const BASE_LABELS = ['ASSET TYPE', 'ASSET CODE', 'SERIAL NUMBER',
+                     'PURCHASED DATE', 'DEPLOYED DATE'];
+const TRANSFERRED_LABEL = 'TRANSFERRED DATE';
+
+// The code's squares were made bigger by cutting what it carries, not by
+// growing the box: at 41 squares a side instead of 65 each one is over
+// half again as wide. Growing the box instead would have taken the room
+// the longest serials need — one runs to 30 characters.
+//
+// It did move right. A QR code needs four blank squares around it to be
+// found at all, and four of the new, larger squares are wider than four of
+// the old ones, so the gap to the text had to grow with them.
+const QR_SIZE = 216, QR_X = 365, QR_Y = 98;
 const LABEL_X = 16, TEXT_RIGHT = 344, LABEL_FONT = 13;
-const ROW_FIRST = 116, ROW_STEP = 36;
+// Rows are centred on the tag rather than started at a fixed height, so a
+// sticker with five rows sits as evenly as one with six.
+const ROW_STEP = 36, ROW_CENTRE = 206;
 const VALUE_MAX = 15, VALUE_MIN = 9;
 
 // Measuring real glyphs beats guessing an average width: a row of capitals
@@ -33,37 +46,51 @@ const measure = (text, px, weight) => {
     return measureCtx.measureText(String(text)).width;
 };
 
-// The sticker says 'N/A' where the rest of the app says '—': a dash
-// printed on a label reads as a smudge.
-const prettyDate = (value) => formatDate(value, 'N/A');
+// The sticker says 'N/A' where the rest of the app says a dash: a dash
+// printed on a label reads as a smudge. Numbers rather than the month
+// spelled out — the label has to leave the QR code its room.
+const stickerDate = (value) => formatDateNumeric(value, 'N/A');
 
-// N/A when brand-new — never issued yet or first issuance.
+/**
+ * The date this asset was moved to its current holder or place.
+ *
+ * Null, not 'N/A', while the asset has never moved — a brand-new sticker
+ * leaves the row off altogether rather than printing a blank promise. The
+ * row appears the next time the sticker is printed after a transfer.
+ */
 const transferredDate = computed(() => {
     const a = props.asset;
-    if (!a.current_holder) return 'N/A';
-    if (a.is_first_issuance) return 'N/A';
-    return a.assigned_since ? prettyDate(a.assigned_since) : 'N/A';
+    if (!a.current_holder || a.is_first_issuance || !a.assigned_since) return null;
+
+    return stickerDate(a.assigned_since);
 });
 
-const values = computed(() => [
-    (props.asset.category?.name || props.asset.description || 'N/A').toUpperCase(),
-    props.asset.asset_tag || 'N/A',
-    props.asset.serial_number || 'N/A',
-    props.asset.purchase_date ? prettyDate(props.asset.purchase_date) : 'N/A',
-    props.asset.deployment_date ? prettyDate(props.asset.deployment_date) : 'N/A',
-    transferredDate.value,
-]);
+const labels = computed(() => transferredDate.value
+    ? [...BASE_LABELS, TRANSFERRED_LABEL]
+    : BASE_LABELS);
+
+const values = computed(() => {
+    const base = [
+        (props.asset.category?.name || props.asset.description || 'N/A').toUpperCase(),
+        props.asset.asset_tag || 'N/A',
+        props.asset.serial_number || 'N/A',
+        stickerDate(props.asset.purchase_date),
+        stickerDate(props.asset.deployment_date),
+    ];
+
+    return transferredDate.value ? [...base, transferredDate.value] : base;
+});
 
 // The value column starts past the longest label, so the two columns line up
 // whichever row you read.
 const valueX = computed(() => {
-    const widest = Math.max(...LABELS.map((l) => measure(l + ':', LABEL_FONT, 700)));
+    const widest = Math.max(...labels.value.map((l) => measure(l + ':', LABEL_FONT, 700)));
     return Math.round(LABEL_X + widest + 10);
 });
 
-// One size for all six values — the largest at which the longest of them
-// still clears the QR code's quiet zone. Sizing each row on its own would
-// fit more text, but the rows would no longer read as a set.
+// One size for every value — the largest at which the longest of them still
+// clears the QR code's quiet zone. Sizing each row on its own would fit more
+// text, but the rows would no longer read as a set.
 const valueFont = computed(() => {
     const room = TEXT_RIGHT - valueX.value;
     for (let size = VALUE_MAX; size >= VALUE_MIN; size -= 0.25) {
@@ -72,12 +99,21 @@ const valueFont = computed(() => {
     return VALUE_MIN;
 });
 
-const rows = computed(() => LABELS.map((label, i) => ({
-    label, value: String(values.value[i]), y: ROW_FIRST + i * ROW_STEP,
-})));
+// Centred on the tag: the block of rows is laid out around ROW_CENTRE so
+// that dropping the transferred date re-balances the sticker instead of
+// leaving a gap at the bottom.
+const rows = computed(() => {
+    const first = ROW_CENTRE - ((labels.value.length - 1) * ROW_STEP) / 2;
 
-// The code carries the readable details and the link together: a QR code is
-// one fixed string and cannot tell whether the phone reading it is online.
+    return labels.value.map((label, i) => ({
+        label, value: String(values.value[i]), y: first + i * ROW_STEP,
+    }));
+});
+
+// The code carries a few readable details and the link together: a QR code
+// is one fixed string and cannot tell whether the phone reading it is
+// online. Kept short on purpose — the more it carries, the finer its
+// printed squares, and a code a phone cannot read carries nothing.
 // Built on the server — @see App\Services\AssetTagPayload.
 const qrValue = computed(() => props.asset.tag_payload
     || `${typeof window !== 'undefined' ? window.location.origin : ''}/scan/lookup?tag=${encodeURIComponent(props.asset.asset_tag || '')}`);

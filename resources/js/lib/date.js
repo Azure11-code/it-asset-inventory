@@ -64,3 +64,19 @@ export const formatDateTime = (value, fallback = NO_DATE) => {
 
     return `${date} ${hour}:${p.minute} ${suffix}`;
 };
+
+/**
+ * "12/23/2026" — where the space is too tight to spell the month out.
+ *
+ * Month first, like every other date here. Padded to two digits so a
+ * column of them lines up: a printed label is read down the column, and
+ * "1/5/2026" beside "12/23/2026" does not sit straight.
+ */
+export const formatDateNumeric = (value, fallback = NO_DATE) => {
+    const p = parts(value);
+    if (! p) return value || fallback;
+
+    const month = String(MONTHS.indexOf(p.month) + 1).padStart(2, '0');
+
+    return `${month}/${String(p.day).padStart(2, '0')}/${p.year}`;
+};
